@@ -1,0 +1,177 @@
+{
+  "entities": {
+    "ApprovedEmail": {
+      "title": "ApprovedEmail",
+      "description": "An email address approved by the doctor to access the clinic application.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "description": "Lowercase verified email address matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Staff or doctor display name."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["doctor", "staff"],
+          "description": "Clinic access role."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this email currently has active clinic access."
+        },
+        "addedByUid": {
+          "type": "string",
+          "description": "UID of the doctor admin who approved this email."
+        },
+        "addedByEmail": {
+          "type": "string",
+          "description": "Email of the doctor admin who approved this email."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when approved (client submits FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (client submits FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "email",
+        "displayName",
+        "role",
+        "active",
+        "addedByUid",
+        "addedByEmail",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PatientRecord": {
+      "title": "PatientRecord",
+      "description": "Bilingual English/Urdu clinic patient record with versioned optimistic concurrency metadata.",
+      "type": "object",
+      "properties": {
+        "clinicId": {
+          "type": "string",
+          "description": "Clinic scope identifier (main_clinic)."
+        },
+        "mrn": {
+          "type": "string",
+          "description": "Medical Record Number."
+        },
+        "nameEn": {
+          "type": "string",
+          "description": "Patient full name in English."
+        },
+        "nameUr": {
+          "type": "string",
+          "description": "Patient full name in Urdu script."
+        },
+        "ageYears": {
+          "type": "integer",
+          "description": "Patient age in years (0 to 150)."
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["Male", "Female", "Other"],
+          "description": "Patient gender."
+        },
+        "phone": {
+          "type": "string",
+          "description": "Contact phone number."
+        },
+        "diagnosisEn": {
+          "type": "string",
+          "description": "Clinical diagnosis in English."
+        },
+        "diagnosisUr": {
+          "type": "string",
+          "description": "Clinical diagnosis in Urdu script."
+        },
+        "prescriptionEn": {
+          "type": "string",
+          "description": "Prescription instructions in English."
+        },
+        "prescriptionUr": {
+          "type": "string",
+          "description": "Prescription instructions in Urdu script."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Additional clinical visit notes."
+        },
+        "version": {
+          "type": "integer",
+          "description": "Monotonic record version for multi-device conflict detection."
+        },
+        "createdByUid": {
+          "type": "string",
+          "description": "UID of the approved user who created the record."
+        },
+        "lastEditedByUid": {
+          "type": "string",
+          "description": "UID of the approved user who last edited the record."
+        },
+        "lastEditedByEmail": {
+          "type": "string",
+          "description": "Lowercase email of the approved user who last edited the record."
+        },
+        "lastEditedDeviceId": {
+          "type": "string",
+          "description": "Device identifier of the last edit."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (client submits FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated (client submits FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "clinicId",
+        "mrn",
+        "nameEn",
+        "nameUr",
+        "ageYears",
+        "gender",
+        "phone",
+        "diagnosisEn",
+        "diagnosisUr",
+        "prescriptionEn",
+        "prescriptionUr",
+        "notes",
+        "version",
+        "createdByUid",
+        "lastEditedByUid",
+        "lastEditedByEmail",
+        "lastEditedDeviceId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/approved_emails/{emailId}": {
+      "schema": {
+        "$ref": "#/entities/ApprovedEmail"
+      },
+      "description": "Allowlist of doctor-approved staff and clinician emails."
+    },
+    "/patients/{patientId}": {
+      "schema": {
+        "$ref": "#/entities/PatientRecord"
+      },
+      "description": "Clinic patient records accessible strictly to doctor-approved accounts."
+    }
+  }
+}

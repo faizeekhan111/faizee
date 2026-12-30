@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">ClinicCare</string>
+    <string name="login_with_google">Login with Google</string>
+    <string name="logout">Logout</string>
+    <string name="forgot_password_help">Forgot Password / Account Access</string>
+    <string name="status_offline">Offline</string>
+    <string name="status_syncing">Syncing</string>
+    <string name="status_synced">Synced</string>
+    <string name="access_restricted_title">Doctor Approval Required</string>
+    <string name="unsynced_logout_warning">Unsynced Records Warning</string>
+</resources>

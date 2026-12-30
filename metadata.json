@@ -1,0 +1,6 @@
+{
+  "name": "ClinicCare",
+  "description": "Offline-first clinic patient records app with Urdu typography, printing, conflict resolution, and Firebase sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

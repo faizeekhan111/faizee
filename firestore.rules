@@ -1,0 +1,177 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidEmailId(emailId) {
+      return emailId is string &&
+             emailId.size() >= 5 &&
+             emailId.size() <= 128 &&
+             emailId.matches('^[a-z0-9._%+\\-]+@[a-z0-9.\\-]+\\.[a-z]{2,}$');
+    }
+
+    function isVerifiedSignedIn() {
+      return request.auth != null &&
+             request.auth.token.email is string &&
+             request.auth.token.email_verified == true;
+    }
+
+    function currentUserEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // Role-based Doctor Admin configured in /approved_emails/{email} (active == true && role == 'doctor')
+    function isDoctorAdmin() {
+      return isVerifiedSignedIn() &&
+             exists(/databases/$(database)/documents/approved_emails/$(currentUserEmail())) &&
+             get(/databases/$(database)/documents/approved_emails/$(currentUserEmail())).data.active == true &&
+             get(/databases/$(database)/documents/approved_emails/$(currentUserEmail())).data.role == 'doctor';
+    }
+
+    function isApprovedClinicUser() {
+      return isVerifiedSignedIn() &&
+             exists(/databases/$(database)/documents/approved_emails/$(currentUserEmail())) &&
+             get(/databases/$(database)/documents/approved_emails/$(currentUserEmail())).data.active == true;
+    }
+
+    function isValidApprovedEmail(data) {
+      return data.email is string &&
+             data.email.size() >= 5 &&
+             data.email.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 80 &&
+             data.role in ['doctor', 'staff'] &&
+             data.active is bool &&
+             data.addedByUid is string &&
+             data.addedByUid.size() >= 1 &&
+             data.addedByUid.size() <= 128 &&
+             data.addedByEmail is string &&
+             data.addedByEmail.size() >= 5 &&
+             data.addedByEmail.size() <= 128 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidPatientRecord(data) {
+      return data.clinicId == 'main_clinic' &&
+             data.mrn is string && data.mrn.size() >= 1 && data.mrn.size() <= 32 &&
+             data.nameEn is string && data.nameEn.size() >= 1 && data.nameEn.size() <= 100 &&
+             data.nameUr is string && data.nameUr.size() <= 120 &&
+             data.ageYears is int && data.ageYears >= 0 && data.ageYears <= 150 &&
+             data.gender in ['Male', 'Female', 'Other'] &&
+             data.phone is string && data.phone.size() <= 30 &&
+             data.diagnosisEn is string && data.diagnosisEn.size() <= 300 &&
+             data.diagnosisUr is string && data.diagnosisUr.size() <= 300 &&
+             data.prescriptionEn is string && data.prescriptionEn.size() <= 1000 &&
+             data.prescriptionUr is string && data.prescriptionUr.size() <= 1000 &&
+             data.notes is string && data.notes.size() <= 1000 &&
+             data.version is int && data.version >= 1 &&
+             data.createdByUid is string && data.createdByUid.size() >= 1 && data.createdByUid.size() <= 128 &&
+             data.lastEditedByUid is string && data.lastEditedByUid == request.auth.uid &&
+             data.lastEditedByEmail is string && data.lastEditedByEmail == currentUserEmail() &&
+             data.lastEditedDeviceId is string && data.lastEditedDeviceId.size() >= 1 && data.lastEditedDeviceId.size() <= 64 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /approved_emails/{emailId} {
+      // Any verified signed-in user may check only their own email record; doctor admin may read any
+      allow get: if isVerifiedSignedIn() &&
+                    isValidEmailId(emailId) &&
+                    (isDoctorAdmin() || currentUserEmail() == emailId);
+
+      // Only the doctor admin can list all approved staff emails
+      allow list: if isDoctorAdmin();
+
+      allow create: if isDoctorAdmin() &&
+                       isValidEmailId(emailId) &&
+                       incoming().keys().hasAll([
+                         'email', 'displayName', 'role', 'active',
+                         'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'email', 'displayName', 'role', 'active',
+                         'addedByUid', 'addedByEmail', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().email == emailId &&
+                       incoming().addedByUid == request.auth.uid &&
+                       incoming().addedByEmail == currentUserEmail() &&
+                       isValidApprovedEmail(incoming());
+
+      allow update: if isDoctorAdmin() &&
+                       isValidEmailId(emailId) &&
+                       isValidApprovedEmail(incoming()) &&
+                       incoming().email == existing().email &&
+                       incoming().addedByUid == existing().addedByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().addedByEmail == currentUserEmail() &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'role', 'active', 'addedByEmail', 'updatedAt'
+                       ]);
+
+      allow delete: if isDoctorAdmin() && isValidEmailId(emailId);
+    }
+
+    match /patients/{patientId} {
+      allow get: if isApprovedClinicUser() && isValidId(patientId);
+
+      // Client queries MUST include .whereEqualTo("clinicId", "main_clinic")
+      allow list: if isApprovedClinicUser() && resource.data.clinicId == 'main_clinic';
+
+      allow create: if isApprovedClinicUser() &&
+                       isValidId(patientId) &&
+                       incoming().keys().hasAll([
+                         'clinicId', 'mrn', 'nameEn', 'nameUr', 'ageYears', 'gender',
+                         'phone', 'diagnosisEn', 'diagnosisUr', 'prescriptionEn',
+                         'prescriptionUr', 'notes', 'version', 'createdByUid',
+                         'lastEditedByUid', 'lastEditedByEmail', 'lastEditedDeviceId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'clinicId', 'mrn', 'nameEn', 'nameUr', 'ageYears', 'gender',
+                         'phone', 'diagnosisEn', 'diagnosisUr', 'prescriptionEn',
+                         'prescriptionUr', 'notes', 'version', 'createdByUid',
+                         'lastEditedByUid', 'lastEditedByEmail', 'lastEditedDeviceId',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdByUid == request.auth.uid &&
+                       incoming().version == 1 &&
+                       isValidPatientRecord(incoming());
+
+      allow update: if isApprovedClinicUser() &&
+                       isValidId(patientId) &&
+                       isValidPatientRecord(incoming()) &&
+                       incoming().clinicId == existing().clinicId &&
+                       incoming().createdByUid == existing().createdByUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().version == existing().version + 1 &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'mrn', 'nameEn', 'nameUr', 'ageYears', 'gender',
+                         'phone', 'diagnosisEn', 'diagnosisUr', 'prescriptionEn',
+                         'prescriptionUr', 'notes', 'version',
+                         'lastEditedByUid', 'lastEditedByEmail', 'lastEditedDeviceId',
+                         'updatedAt'
+                       ]);
+
+      allow delete: if isApprovedClinicUser() && isValidId(patientId);
+    }
+  }
+}
